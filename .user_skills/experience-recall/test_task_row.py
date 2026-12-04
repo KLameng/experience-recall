@@ -83,7 +83,7 @@ def src_of(exp, n):
     return None
 
 def mk(exp):
-    d = tempfile.mkdtemp(prefix="taskrow_")
+    d = tempfile.mkdtemp(prefix="taskrow_")  # dgg-ignore R001  临时目录由本函数创建、交调用方使用，清理由调用方收尾块负责
     src = src_of(exp, TASK)
     if not os.path.exists(src):
         shutil.rmtree(d, ignore_errors=True); return None

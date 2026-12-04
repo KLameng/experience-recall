@@ -1,19 +1,31 @@
 {
   "name": "经验与记忆管理工具",
-  "name_alias": "记忆与经验管理工具（同一件东西，两种叫法都指它）",
-  "version": "v6.66",
-  "built_at": "2026-11-26",
+  "name_alias": "记忆与经验管理工具",
+  "version": "v6.68",
+  "built_at": "2026-12-04",
   "edition": "empty",
   "shell": true,
   "host": "",
   "install_rule": "Windows 用 解压.ps1（UTF-8）解压；Linux/macOS 直接 unzip。空库版：库是空骨架，卡 0 / 记忆 0 / 项目 0，不含任何个人数据，也不带 _seed 安装种子。",
-  "note": "files 为逐文件哈希（不含 MANIFEST 自身），按实物重算，非继承完整包清单（D144）。空库上跑 deploy_check 必然报「批准表不可用」、gate 必然 exit 2，属正常。 开源仓中 recall.py 已将写死的个人路径 C:\\Users\\<user>\\experience 改为 %USERPROFILE%\\experience，哈希按改后实物重算。",
+  "note": "files 为逐文件哈希（不含 MANIFEST 自身），按实物重算，非继承完整包清单（D144）。空库上跑 deploy_check 必然报「批准表不可用」、gate 必然 exit 2，属正常。开源仓中已移除私有云盘 token 与个人路径：gate_with_pkg.py 的包来源改为环境变量 EXPRECALL_PKG_TOKEN，recall.py 中写死的个人目录改为 %USERPROFILE%\\experience。",
   "counts": {
     "skill_files": 26,
     "lib_files": 14,
-    "top_files": 4
+    "top_files": 7
   },
   "files": {
+    ".gitignore": {
+      "sha256_16": "60c9bdd905fcf45a",
+      "size": 29
+    },
+    "LICENSE": {
+      "sha256_16": "cfc7749b96f63bd3",
+      "size": 11358
+    },
+    "README.md": {
+      "sha256_16": "57de5858156530ef",
+      "size": 6176
+    },
     "看这里.txt": {
       "sha256_16": "6c02fdd0aafe62a7",
       "size": 3763
@@ -31,28 +43,28 @@
       "size": 993
     },
     ".user_skills/experience-recall/SKILL.md": {
-      "sha256_16": "dcbdffa4bed53e6c",
-      "size": 59663
+      "sha256_16": "7bc39550e26b39c3",
+      "size": 64405
     },
     ".user_skills/experience-recall/deploy_check.py": {
       "sha256_16": "7b0387f864fa039c",
       "size": 16768
     },
     ".user_skills/experience-recall/gate_with_pkg.py": {
-      "sha256_16": "42d9381396989c4c",
-      "size": 2678
+      "sha256_16": "d76e0f188374178b",
+      "size": 2980
     },
     ".user_skills/experience-recall/ledger_check.py": {
       "sha256_16": "2def37cda83a525e",
       "size": 12936
     },
     ".user_skills/experience-recall/project_layer.py": {
-      "sha256_16": "65a50e6129ac2258",
-      "size": 24358
+      "sha256_16": "487fb0a00e367127",
+      "size": 28233
     },
     ".user_skills/experience-recall/recall.py": {
-      "sha256_16": "bbd4854ed71fa831",
-      "size": 363622
+      "sha256_16": "0a7cfaa70236f3be",
+      "size": 380344
     },
     ".user_skills/experience-recall/selftest_env_class.py": {
       "sha256_16": "a12b6dd6acad2f9a",
@@ -63,24 +75,24 @@
       "size": 7499
     },
     ".user_skills/experience-recall/test_state_merge.py": {
-      "sha256_16": "c919081b09434c15",
-      "size": 9405
+      "sha256_16": "73043707ddcc1b47",
+      "size": 9513
     },
     ".user_skills/experience-recall/test_state_section.py": {
-      "sha256_16": "8e306638af11c76c",
-      "size": 8562
+      "sha256_16": "dacda70152c98424",
+      "size": 8670
     },
     ".user_skills/experience-recall/test_sync.py": {
-      "sha256_16": "a823c9a0e56cef4d",
-      "size": 9977
+      "sha256_16": "ec95aaa4f962d9d6",
+      "size": 10085
     },
     ".user_skills/experience-recall/test_task_row.py": {
-      "sha256_16": "2854f525c480a41f",
-      "size": 7915
+      "sha256_16": "d06da9d4bd0e3581",
+      "size": 8023
     },
     ".user_skills/experience-recall/verify_promises.py": {
-      "sha256_16": "0d4f3709834f702a",
-      "size": 14738
+      "sha256_16": "b8509953e49c4783",
+      "size": 15517
     },
     ".user_skills/experience-recall/自检.cmd": {
       "sha256_16": "c5d40a0ff55f9c1d",
@@ -91,8 +103,8 @@
       "size": 12149
     },
     ".user_skills/experience-recall/装法.txt": {
-      "sha256_16": "65c48a11bec8e419",
-      "size": 2963
+      "sha256_16": "435658a582fb140a",
+      "size": 3033
     },
     ".user_skills/experience-recall/解压.ps1": {
       "sha256_16": "f5f4859d537a210b",

@@ -86,7 +86,7 @@ def src_of(exp, n):
     return None
 
 def mk(exp, tag):
-    d = tempfile.mkdtemp(prefix="stsec_" + tag + "_")
+    d = tempfile.mkdtemp(prefix="stsec_" + tag + "_")  # dgg-ignore R001  临时目录由本函数创建、交调用方使用，清理由调用方收尾块负责
     src = src_of(exp, STATE)
     if not os.path.exists(src):
         shutil.rmtree(d, ignore_errors=True)

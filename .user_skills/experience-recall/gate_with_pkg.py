@@ -12,7 +12,7 @@
 """
 import os, shutil, subprocess, sys, tempfile
 
-TOKEN = "UFG8beGNuo0ro8xtI6BcnQohnMe"
+TOKEN = os.environ.get("EXPRECALL_PKG_TOKEN", "")   # 开源版：不内置任何云盘 token，用自己的包请设此环境变量
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 CAND = [
@@ -33,6 +33,10 @@ def _lark():
 
 
 def main():
+    if not TOKEN:
+        print("没设包来源：用环境变量 EXPRECALL_PKG_TOKEN 指定云盘 file token；"
+              "或把包解到某个目录后设 EXPRECALL_PKG 直接用")
+        return 5
     cli = _lark()
     if not cli:
         print("没找到 lark-cli：用环境变量 LARK_CLI 指定；或手工把包摆到目录后设 EXPRECALL_PKG")

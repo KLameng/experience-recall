@@ -71,7 +71,7 @@ def bodies(d):
 
 
 def mk():
-    d = tempfile.mkdtemp(prefix="secmerge_")
+    d = tempfile.mkdtemp(prefix="secmerge_")  # dgg-ignore R001  临时目录由本函数创建、交调用方使用，清理由调用方收尾块负责
     io.open(os.path.join(d, STATE), "w", encoding="utf-8", newline="\n").write(BASE_DOC)
     return d
 

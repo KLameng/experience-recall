@@ -74,7 +74,11 @@ def main():
     if not os.path.isdir(src):
         print('库根不存在：%s\n  修法：设 EXP_ROOT=<库根>，或确认工具目录与库目录并排摆放' % src)
         return 2
-    tmp = tempfile.mkdtemp(prefix='exprecall_promise_')
+    tmp = tempfile.mkdtemp(prefix='exprecall_promise_')  # dgg-ignore R001  正常路径末尾清理，异常路径由退出钩子兜底
+    # 异常/提前 return 也要清：正常路径末尾有 rmtree，但中间任何一步抛异常
+    # 都会留下整份库副本（copytree 出来的是真库的完整拷贝，不是小目录）。
+    import atexit as _atexit
+    _atexit.register(shutil.rmtree, tmp, ignore_errors=True)
     root = os.path.join(tmp, 'e')
     shutil.copytree(src, root, symlinks=False)   # 关键：解引用软链，否则"隔离是假的"
     res = []
@@ -99,7 +103,9 @@ def main():
             rc, out = _run(['flow'], root)
         else:
             rc, out = _run(args, root)
-        ok = rc == 0 and len(out.strip()) > 0
+        # v6.68：lint 的 rc=1 是"库里有结构性不合格的卡"，属数据结论，不是命令坏了。
+        # 这张单子验的是"命令能不能跑"，所以 0/1 都算通过；库合不合格由 lint 自己报。
+        ok = (rc in (0, 1) if pid == 'lint' else rc == 0) and len(out.strip()) > 0
         add('CMD-' + pid, '`' + ' '.join(a for a in args if a) + '`', '-', '实测',
             'exit ' + str(rc) + ' · ' + str(len(out.split(chr(10))) ) + ' 行', ok,
             '' if ok else out.strip()[-120:])
@@ -119,9 +125,10 @@ def main():
 
     # 写命令（都在副本里）
     NEW = '承诺实测临时卡'
-    rc, out = _run(['new', NEW], root)
+    # new 现在强制 --line（防"卡没归属线"的老问题复发），自测跟着补上
+    rc, out = _run(['new', NEW, '--line', '经验工具线'], root)
     ok = rc == 0 and os.path.exists(os.path.join(root, '承诺实测临时卡.md'))
-    add('CMD-new', '`new <标题>` 生成骨架卡', 'v2.1', '实测', 'exit ' + str(rc), ok, '' if ok else out[-100:])
+    add('CMD-new', '`new <标题> --line <线>` 生成骨架卡', 'v2.2', '实测', 'exit ' + str(rc), ok, '' if ok else out[-100:])
     rc, out = _run(['hit', '承诺实测临时卡'], root)
     ok = rc == 0 and '第' in out
     add('CMD-hit', '`hit <卡>` 追加一次命中', 'v1.8', '实测', 'exit ' + str(rc), ok, out.strip()[:80])

@@ -90,11 +90,25 @@ python .user_skills/experience-recall/recall.py asset scan         # 把本机�
 
 ## 关于这份仓库
 
-- **版本**：v6.66，空库版（经验卡 0 / 记忆 0 / 项目 0），不含任何个人数据
+- **版本**：v6.68，空库版（经验卡 0 / 记忆 0 / 项目 0），不含任何个人数据
 - **依赖**：Python 3，无第三方包
 - **平台**：Windows / macOS / Linux 均可（Windows 上的中文文件名请用 `解压.ps1`）
 - **许可**：Apache License 2.0，见 `LICENSE`
 
-**与官方发布 zip 的唯一差异**：`recall.py` 里一处写死的个人目录已改为 `%USERPROFILE%\experience`，其余 43 个文件与原包逐字节一致（`MANIFEST.json` 的对应条目已按改后实物重算，可自行校验）。
+**相对官方技能包做的两处裁剪**（只删私有信息，不改逻辑）：① `gate_with_pkg.py` 原先内置了一个私有云盘 file token，改为读环境变量 `EXPRECALL_PKG_TOKEN`；② `recall.py` 里写死的个人目录改为 `%USERPROFILE%\experience`。另外不含 `_seed/`（真实经验库快照）与 `__pycache__/`。其余文件与发布包逐字节一致，`MANIFEST.json` 按实物重算，可自行校验。
+
+---
+
+## 版本变更（节选）
+
+**v6.68** — 三处判定口径收紧：
+- `lint` 分两级：ERROR（缺段、判据不合格、称可执行却没探针行）一票判红并 `exit 1`；WARN（缺 provenance、正文含路径或版本、探针未批准等）只列不拦。以前全是一条条 print 后 `exit 0`，"lint 通过"是假绿。
+- 草稿卡（`state: skeleton`）不再进 `match` 候选，检索行尾标 `[草稿]`；索引比卡旧时自动重建再检索。
+- `activity` 的结果列同时认 `worked/failed/partial` 与 `帮上/没帮上/不确定` 两套词表（以前只认英文，中文评价永远算不进"用成/失败"）。
+- 落卡即自动建索引（约 293 ms），不再等下一次 `build_index`。
+
+**v6.67** — 资产册改为扫描制全量快照，新增 `asset link` / `asset unassigned`，资产可挂到项目线。
+
+**v6.66** — `mem record --occurred` 支持补记发生时间；`project new` 在交接单写建立日期。
 
 如果你只想拿它当"我这个项目的经验库"用，直接往里建卡就行，不用改代码。

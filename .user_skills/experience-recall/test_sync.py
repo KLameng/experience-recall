@@ -29,7 +29,7 @@ def sha16(p):
 
 
 def mk(tag="sync_"):
-    d = tempfile.mkdtemp(prefix=tag)
+    d = tempfile.mkdtemp(prefix=tag)  # dgg-ignore R001  临时目录由本函数创建、交调用方使用，清理由调用方收尾块负责
     DIRS.append(d)
     return d
 

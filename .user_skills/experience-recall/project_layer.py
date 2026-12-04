@@ -34,10 +34,33 @@ def _proj_dir():
 
 def _mem_dir():
     return os.path.join(R.ROOT, 'memory')
+
+
+def _assets_link_path():
+    """资产 → 项目 的归属表（库根治理件，随库走、不随机器丢）。
+
+    与交接「七、本线载体」是同一件事的两种写法：那里给人读，这里给 asset check 对账。
+    """
+    return os.path.join(R.ROOT, '资产归属.json')
+
+
+def read_assets_link():
+    p = _assets_link_path()
+    if not os.path.exists(p):
+        return {}
+    try:
+        d = json.load(open(p, encoding='utf-8'))
+        return d if isinstance(d, dict) else {}
+    except Exception:
+        return {}
+
+
+def write_assets_link(d):
+    R._atomic_json(_assets_link_path(), d)
 TYPES = ('start', 'step', 'decision', 'conclusion', 'anomaly', 'end', 'handover', 'migration')
 STATUSES = ('active', 'dormant', 'archived')
 STAMP_RE = re.compile(r'P(\d{2}):(evt_[0-9a-f]{12}):(\d{2})')
-SECTIONS = ('一、现状', '二、已定口径', '三、未决', '四、下一步', '五、已完成到哪', '六、最近事件')
+SECTIONS = ('一、现状', '二、已定口径', '三、未决', '四、下一步', '五、已完成到哪', '七、本线载体', '六、最近事件')
 STAMPED = ('二、已定口径', '三、未决', '五、已完成到哪')  # 这三节的每条必须是带戳的结论
 CREATED_RE = re.compile(r'^> 建于[:：](\d{4}-\d{2}-\d{2})')
 
@@ -133,6 +156,13 @@ def parse_handover(text):
         if m:
             meta['why_closed' if m.group(1) == '为什么结束' else 'wake'] = m.group(2).strip()
             continue
+        m = re.match(r'^## (七、[^\n]*)$', line)
+        if m:
+            # 七单独兜一层：v6.67 新增「本线载体」，写在六之后；
+            # 与一到六同一个收集器，保证 parse 出来的 secs 里它也在。
+            cur = m.group(1).strip()
+            secs[cur] = []
+            continue
         m = re.match(r'^## ([一二三四五六]、[^\n]*)$', line)
         if m:
             cur = m.group(1).strip()
@@ -199,6 +229,10 @@ SKELETON = """# {pid} {slug}
 
 （做完的事，每条必须带三段戳）
 
+## 七、本线载体
+
+{assets_block}
+
 ## 六、最近事件
 
 （派生：由 `project index --build` 生成，人不要手写这节）
@@ -239,9 +273,24 @@ def _opt(argv, name, default=None):
 
 def _new(argv):
     slug = _opt(argv, '--slug')
-    goal = _opt(argv, '--goal', '（待补：一句话说清这个项目要成什么样）')
+    goal = _opt(argv, '--goal', '')
+    assets = _opt(argv, '--assets', '')
     if not slug:
-        print('用法：project new --slug <名字> --goal <一句话>')
+        print('用法：project new --slug <名字> --goal <一句话> --assets a,b,c')
+        print('      --goal 必填：一句话说清这条线要成什么样')
+        print('      --assets 必填：这条线带哪些技能，逗号分隔。会同时写进交接「七、本线载体」和库根 资产归属.json')
+        return 2
+    # 入口闸第一版（D298）：只卡"有没有"，不卡"填得好不好"。
+    # 原来 --goal 有默认占位值、--assets 为空就写"（暂无）"，空壳就是这么建出来的。
+    # 五件套（口径戳 / start 事件）涉及"事件必须先于线存在"，是另一个顺序问题，不混在这一步。
+    if not (goal or '').strip():
+        print('⛔ 拒建：缺 --goal。')
+        print('   一句话说清这条线要成什么样。写不出来，说明这还不算一条线——先别建。')
+        return 2
+    if not (assets or '').strip():
+        print('⛔ 拒建：缺 --assets。')
+        print('   这条线带哪些技能？至少挂一个，例如 --assets pgt-recombination-audit')
+        print('   （含在 asset 归属.json 里的技能名，逗号分隔）')
         return 2
     bad = set('/\\:*?"<>| ')
     if any(c in slug for c in bad) or len(slug) > 20:
@@ -259,9 +308,18 @@ def _new(argv):
             print('已存在：' + hp + '（没覆盖）')
             return 1
         import time as _t
+        names = [x.strip() for x in (assets or '').replace('，', ',').split(',') if x.strip()]
+        block = ('\n'.join('- %s' % x for x in names) if names else
+                 '（暂无。建线时加 `--assets a,b` 挂上；事后补：`asset link <名字> --project %s`）' % pid)
+        text = SKELETON.format(pid=pid, slug=slug, goal=goal,
+                               created=_t.strftime('%Y-%m-%d'), assets_block=block)
         with open(hp, 'w', encoding='utf-8', newline='\n') as f:
-            f.write(SKELETON.format(pid=pid, slug=slug, goal=goal,
-                                    created=_t.strftime('%Y-%m-%d')))
+            f.write(text)
+        if names:
+            link = read_assets_link()
+            for x in names:
+                link[x] = pid
+            write_assets_link(link)
     print('发了 %s（%s），骨架已建：%s' % (pid, name, _handover_path(d)))
     print('下一步：把「一、现状」「四、下一步」填上，再跑 project index --build')
     return 0
@@ -427,7 +485,7 @@ def _build():
 # ---------------- 三条契约 ----------------
 def _verify():
     bad = []
-    orphan = wrong = nostamp = unknown = 0
+    orphan = wrong = nostamp = unknown = empty = 0
     seen_events = {r.get('event_id') for r in _records()}
     for pid, name, d in _projects():
         ip = os.path.join(d, 'index_%s.json' % pid)
@@ -459,6 +517,20 @@ def _verify():
             if len(live) != len([x for x in declared if isinstance(x, dict)]):
                 bad.append('%s「%s」条数不一致（正文 %d / 索引 %d）——索引过期，重跑 --build'
                            % (pid, k, len(live), len(declared)))
+        # C4 空节：完成度必须有落点（D297）
+        # 只卡「五、已完成到哪」——「一、现状」有 SKELETON 占位、新线天然有内容，
+        # 真正会空的是完成度。允许写「未开工」：刚收编的线确实还没干完任何事，
+        # 逼它编内容等于教人说假话；但「未开工」不能长期挂着——事件多于 1 条还写未开工，就报。
+        if meta.get('status') not in ('archived', 'dormant'):
+            done = _bullets(secs.get('五、已完成到哪', ''))
+            nev = sum(1 for r in _records() if r.get('project') == pid)
+            if not done:
+                empty += 1
+                bad.append('%s「五、已完成到哪」整节为空——没开工就写「未开工」，不许留空' % pid)
+            elif nev > 1 and all('未开工' in x for x in done):
+                empty += 1
+                bad.append('%s「五、已完成到哪」只写「未开工」，但本线已有 %d 条事件——完成度该更新了'
+                           % (pid, nev))
         # C3 类型字典
         for r in _records():
             if r.get('project') != pid:
@@ -470,6 +542,7 @@ def _verify():
     print('C1 对拍：孤儿 %d / 漏挂 %d' % (orphan, wrong))
     print('C2 覆盖：无出处 %d' % nostamp)
     print('C3 字典：未知类型 %d' % unknown)
+    print('C4 空节：完成度为空 %d' % empty)
     for b in bad[:12]:
         print('  ✗ ' + b)
     if bad:
@@ -495,7 +568,9 @@ def cmd_handover(argv):
     lines.append('【%s %s】状态 %s · 目标：%s' % (pid, name, meta['status'], meta['goal'] or '（未写）'))
     if meta['status'] == 'archived':
         lines.append('  已结项：%s ｜ 重启条件：%s' % (meta.get('why_closed') or '（未写）', meta.get('wake') or '（未写）'))
-    for k in ('一、现状', '四、下一步'):
+    # 载体清单必须出现在"接手够用"的第一屏：不知道这条线带哪些技能，
+    # 就不知道该去哪找代码、该改哪个目录（v6.67）。
+    for k in ('一、现状', '七、本线载体', '四、下一步'):
         bs = _bullets(secs[k])
         if bs:
             lines.append('■ ' + k)

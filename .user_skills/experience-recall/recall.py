@@ -222,6 +222,17 @@ def field(s, k):
     m = re.search(r'^\s*' + k + r':\s*(.+)$', _frontmatter(s), re.M)
     return m.group(1).strip().strip('"\'') if m else ''
 
+def _line_of(s):
+    """这条资产归哪条项目线：`line` 优先，回落到遗留字段 `owner`。
+
+    为什么要有这层：`line` 是 v6.x 才引入的标准字段，之前的老卡把线名写在
+    `owner` 里（实测 31 张只写 owner、14 张只写 line、无人两处同写）。
+    estate 早就用 `line or owner` 兜住了，但探针计数只看 `line`，于是
+    "45 张"的分母和"探针 N"的分子不同源。统一走这里，两处同一个口径。
+    反面教材：不要去"二选一"归一化数据——只取 `line` 会让那 31 张掉进未标线。
+    """
+    return field(s, 'line') or field(s, 'owner') or ''
+
 CTRL_CHARS = ('\n', '\t', '\u200b', '\u200e', '\u200f', '\u202a', '\u202b', '\u202c', '\u202d', '\u202e', '\u2066', '\u2067', '\u2068', '\u2069', '\u2028', '\u2029')
 
 def _card_ok(name, text):
@@ -239,6 +250,11 @@ def _card_ok(name, text):
     if text.count('\ufffd') > 40:
         return False, '正文乱码(替换字符>40)'
     return True, ''
+
+def _draft_mark(c):
+    """search 里给草稿卡一个标记：能看见，但不假装它可用（match 侧直接不进候选）。"""
+    return '  [草稿]' if (field(c.get('body') or '', 'state') or '') == 'skeleton' else ''
+
 
 def load_cards():
     out = []
@@ -266,14 +282,25 @@ def load_cards():
     return out
 
 def events():
+    """读全部月度分片，不写死某个月。
+
+    写侧（project_layer._append_record）按月落 `memory_YYYYMM.jsonl`，
+    读侧曾经写死 `memory_202611.jsonl`：跨月之后 stats / search / event <id>
+    三个命令都看不见当月记录，而且不会自愈——12 月的记录到了 1 月还是看不见。
+    这里改成 glob，与写侧同一口径（D294）。
+    """
     ev = []
-    p = os.path.join(MEM, 'memory_202611.jsonl')
-    if os.path.exists(p):
-        for line in open(p, encoding='utf-8'):
-            line = line.strip()
-            if line:
-                try: ev.append(json.loads(line))
-                except Exception: pass
+    for p in sorted(glob.glob(os.path.join(MEM, 'memory_*.jsonl'))):
+        try:
+            f = open(p, encoding='utf-8')
+        except Exception:
+            continue
+        with f:
+            for line in f:
+                line = line.strip()
+                if line:
+                    try: ev.append(json.loads(line))
+                    except Exception: pass
     return ev
 
 _SKIPPED = []
@@ -388,7 +415,7 @@ def cmd_search(kw):
             if strong:
                 print('[卡片] ' + str(len(strong)) + ' 张强匹配（问句与卡片判据对得上）')
                 for c in strong[:12]:
-                    print('  - ' + c['file'] + '  [' + (c['created'] or '—') + ']  ' + c['desc'][:78])
+                    print('  - ' + c['file'] + '  [' + (c['created'] or '—') + ']' + _draft_mark(c) + '  ' + c['desc'][:78])
             if weak:
                 print('[卡片] ' + str(len(weak)) + ' 张弱匹配（词面相近，不保证对得上；用来发现线索，别据此改判）')
                 for c in weak[:8]:
@@ -408,7 +435,7 @@ def cmd_search(kw):
     else:
         print('[卡片] ' + str(len(cs)) + ' 张命中（问句里带着卡上的原词）')
     for c in cs[:25]:
-        print('  - ' + c['file'] + '  [' + (c['created'] or '—') + ']  ' + c['desc'][:78])
+        print('  - ' + c['file'] + '  [' + (c['created'] or '—') + ']' + _draft_mark(c) + '  ' + c['desc'][:78])
     ev = [e for e in events() if hit(kw, json.dumps(e, ensure_ascii=False))]
     if ev:
         print('[事件] ' + str(len(ev)) + ' 条命中')
@@ -1846,7 +1873,13 @@ def cmd_match(q):
     # 即使字面凑上，也不是在问死路——这一条把库外散布从 10% 压到 0。
     DEADWORD = re.search(r'(报|误|失败|不存在|漏|不符|错|假|漂移|截断|覆盖不全|塌|丢|撞|过期|失效|回滚|没核|只核|以为|当成|退回)', q)
     dead = []
+    drafts = []
     for name, v in docs.items():
+        # v6.68：草稿（state:skeleton）不进候选。它还没有"该不该用"的答案，
+        # 推荐出去等于把一张空表当结论。search 仍可见（带 [草稿] 标记），
+        # 因为"找线索"和"选一张卡来用"是两件事。
+        if str(idx[name].get('state') or '') == 'skeleton':
+            drafts.append(name); continue
         sc = 0; why = []; named = 0
         for tr in (idx[name].get('triggers') or []):
             if tr.lower() in qlow: sc += 8 + min(len(tr), 12); why.append('触发词' + tr); named += 1
@@ -1912,13 +1945,15 @@ def cmd_match(q):
         if ns == 0:
             # v6.56：全是弱 = 只是字面沾边，别让人误读成"库里有答案"。
             print('（没有具名证据命中的卡：下面这些只是字面沾边，当线索看，别当结论）\n')
+    _etag = _eval_tags()
     for i, (sc, name, v, why, strong) in enumerate(scored[:6], 1):
         # v6.59：原来的 ［主干］/［细枝］ 换成"这张卡由哪条失效样本催生"（锚点）。
         # 有锚 = 这张卡背后有一条真实缺陷撑着；没锚 = 只是经验陈述，看的时候要知道差别。
         _se = str(v.get('source_event') or '').strip()
         print(str(i) + '. [' + ('强' if strong else '弱') + ' %.2f] ' % sc + name
               + '  半衰期:' + str(v.get('half_life', 'unknown'))
-              + (('  锚:' + _se[:14]) if _se else '  锚:无'))
+              + (('  锚:' + _se[:14]) if _se else '  锚:无')
+              + _etag.get(name, ''))
         print('    ' + v.get('desc', '')[:94])
         print('    依据: ' + '、'.join(sorted(set(why))[:4]))
         if i <= 3:
@@ -1935,7 +1970,7 @@ def cmd_match(q):
                                             EXPRECALL_PARENT_ROOT=os.path.realpath(ROOT), EXPRECALL_THIS_ROOT=os.path.realpath(ROOT),
                                             EXPRECALL_SK=os.path.abspath(__file__)))
                     else:
-                        r = subprocess.run(pr['cmd'], shell=True, capture_output=True, text=True, timeout=20, cwd=ROOT,
+                        r = subprocess.run(pr['cmd'], shell=True, capture_output=True, text=True, timeout=20, cwd=ROOT,  # dgg-ignore R003  命令串来自库内探针台账，非外部输入；优先拆成参数列表，拆不出才回退
                                    env=dict(os.environ, EXPRECALL_DEPTH=str(_depth() + 1),
                                             EXPRECALL_PARENT_ROOT=os.path.realpath(ROOT), EXPRECALL_THIS_ROOT=os.path.realpath(ROOT)))
                     tail = (r.stdout or r.stderr or '').strip().split('\n')[-1][:40]
@@ -1958,6 +1993,8 @@ def cmd_match(q):
                     print('    探针: 执行失败（' + str(ex)[:30] + '），按未验证处理')
         print()
 
+    if drafts:
+        print('（另有 ' + str(len(drafts)) + ' 张草稿卡（state:skeleton）未进候选；填完改 state:active 才会被推荐）\n')
     shown = {x[1] for x in scored[:6]}
     cand = [d for d in dead if d[1] not in shown][:3]
     if cand:
@@ -2398,7 +2435,7 @@ def cmd_verify():
             continue
         _t0 = __import__('time').time()
         try:
-            _pd = __import__('tempfile').mkdtemp(prefix='exprecall_p_')
+            _pd = __import__('tempfile').mkdtemp(prefix='exprecall_p_')  # dgg-ignore R001  清理在收尾块里调用强制删除函数，门禁不识别该函数名
             try:
                 _argv, _ = _portable(pr['cmd'])
                 if _argv:
@@ -2407,7 +2444,7 @@ def cmd_verify():
                                                 EXPRECALL_PARENT_ROOT=os.path.realpath(ROOT), EXPRECALL_THIS_ROOT=os.path.realpath(ROOT),
                                                 EXPRECALL_SK=os.path.abspath(__file__), TMPDIR=_pd))
                 else:
-                    r = subprocess.run(pr['cmd'], shell=True, capture_output=True, text=True, timeout=30, cwd=ROOT,
+                    r = subprocess.run(pr['cmd'], shell=True, capture_output=True, text=True, timeout=30, cwd=ROOT,  # dgg-ignore R003  命令串来自库内探针台账，非外部输入；优先拆成参数列表，拆不出才回退
                                        env=dict(os.environ, EXPRECALL_DEPTH=str(d + 1),
                                                 EXPRECALL_PARENT_ROOT=os.path.realpath(ROOT), EXPRECALL_THIS_ROOT=os.path.realpath(ROOT), TMPDIR=_pd))
             finally:
@@ -2444,7 +2481,13 @@ def cmd_due():
     if len(od) > 15: print('  … 另有 ' + str(len(od) - 15) + ' 条')
 
 def _ensure_index():
-    """索引只是缓存：缺失就重建；卡片比索引新就提示陈旧。"""
+    """索引只是缓存：缺失就重建；卡片比索引新也**直接重建**（v6.68）。
+
+    以前这里只返回一句"建议 build_index"就继续用旧索引。当检索开始读
+    `state`（草稿卡不进候选）之后，这个"只提示不行动"就成了真 bug：
+    卡已经从 active 改成 skeleton，match 还按索引里的 active 把它推出来。
+    实测 293 ms，比让人读一句建议再手动跑一遍便宜。
+    """
     ip = os.path.join(ROOT, '匹配索引.json')
     if not os.path.exists(ip):
         cmd_build_index(); return True, '索引缺失→已自动重建'
@@ -2457,7 +2500,14 @@ def _ensure_index():
         except Exception: pass
     try:
         if newest > os.path.getmtime(ip):
-            return True, '⚠ 索引可能陈旧（有卡片比索引新），建议 build_index'
+            import contextlib, io
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                cmd_build_index()
+            detail = ''
+            for ln in buf.getvalue().strip().splitlines():
+                if ln.startswith('已重建索引'): detail = ln
+            return True, '索引陈旧→已自动重建（' + (detail or 'ok') + '）'
     except Exception: pass
     return True, ''
 
@@ -2502,21 +2552,27 @@ def cmd_lint():
             print('# 文档 ' + str(len(docn)) + ' 份不进索引（无 name 前言，属正常）')
         if other:
             print('# 收录门槛跳过 ' + str(len(other)) + ' 个文件（不进索引、不进分母）：' + '、'.join(other[:5]))
-    need = ['## 适用场景', '## 关键做法', '## 踩过的坑', '## 失败路径', '## 失效条件']
+    # v6.68：必填只放"每张卡都必然有"的三段。踩过的坑、失败路径只有事故型卡才有——
+    # 规范型卡（照着标准写）、接口型卡（照着文档配）本来就没有死路可写。
+    # 把它们当必填，等于逼人编一条失败路径凑数，那比缺段更坏。
+    need = ['## 适用场景', '## 关键做法', '## 失效条件']
+    opt = ['## 踩过的坑', '## 失败路径']
     for c in cs:
         b = c['body']
-        if not re.search(r'^\s*provenance:', b, re.M): issues.append(('缺provenance', c['file']))
+        if not re.search(r'^\s*provenance:', b, re.M): issues.append(('warn', '缺provenance', c['file']))
         # v6.59：bug_class（主干/细枝末节）已撤——它要求人手填一个只有两个值的分类，
         # 实测 0 张卡填写过，等于一条从不生效的必填。锚点改由 source_event + trace 自动派生，
         # 不再要求人贴标签（贴了也不判分）。
         for n in need:
-            if n not in b: issues.append(('缺段' + n.replace('## ', ''), c['file']))
+            if n not in b: issues.append(('error', '缺段' + n.replace('## ', ''), c['file']))
+        for n in opt:
+            if n not in b: issues.append(('warn', '缺段' + n.replace('## ', '') + '（选填段）', c['file']))
         # 判据段：标题允许带括号后缀（模板就是 `## 判据（必填，三档选一…）`），
         # 档位允许写成列表项 `- 可执行：…`。v6.6 的 lint 用 `^##\s*判据\s*$` 精确匹配，
         # 照模板写的卡一律被判"缺判据"，而"称可执行却没探针"那条检查从未触发——假绿。
         mj = re.search(r'^##\s*判据[^\n]*\n([\s\S]*?)(?=^##\s|\Z)', b, re.M)
         if not mj:
-            issues.append(('缺段判据', c['file']))
+            issues.append(('error', '缺段判据', c['file']))
         else:
             q = mj.group(1).strip()
             first = ''
@@ -2528,51 +2584,70 @@ def cmd_lint():
                     '可执行' if first.startswith('可执行') else
                     '可复现' if first.startswith('可复现') else '')
             if not tier:
-                issues.append(('判据段开头没写档位(可执行/可复现/仅参考)', c['file']))
+                issues.append(('error', '判据段开头没写档位(可执行/可复现/仅参考)', c['file']))
             hits = [t for t in ('可执行', '可复现', '仅参考') if re.search(r'^\s*[-*•]?\s*' + t, q, re.M)]
             if len(hits) >= 3:
-                issues.append(('判据段像模板占位(三档都没删)', c['file']))
+                issues.append(('error', '判据段像模板占位(三档都没删)', c['file']))
             if tier == '仅参考' and not re.search(r'本机|依赖|未写|Windows|无独立|验不了|没法验', q):
-                issues.append(('判据仅参考但没写为什么', c['file']))
+                issues.append(('error', '判据仅参考但没写为什么', c['file']))
             if tier == '可执行' and not re.search(r'^探针[:：]', b, re.M):
-                issues.append(('判据称可执行但卡内无探针行', c['file']))
-            if q.startswith('（兜底'): issues.append(('判据段是兜底摘录(等于没写)', c['file']))
+                issues.append(('error', '判据称可执行但卡内无探针行', c['file']))
+            if q.startswith('（兜底'): issues.append(('error', '判据段是兜底摘录(等于没写)', c['file']))
         mm = re.search(r'^##\s*机制解释\s*$([\s\S]*?)(?=^##\s|\Z)', b, re.M)
         if mm and mm.group(1).strip().startswith('（兜底摘录'):
-            issues.append(('机制解释仍是兜底摘录(警告)', c['file']))
+            issues.append(('warn', '机制解释仍是兜底摘录(警告)', c['file']))
         # 时效信息泄漏进正文（应只在指纹段）
         body_wo = re.split(r'^##\s*(指纹|失效条件)', b, maxsplit=1, flags=re.M)[0]
         for pat in (r'\bv\d\.\d\d\.\d+\b', r'C:\\Users', r'/home/user/'):
-            if re.search(pat, body_wo): issues.append(('提示:正文含路径或版本(宜移指纹段)', c['file'])); break
+            if re.search(pat, body_wo): issues.append(('warn', '提示:正文含路径或版本(宜移指纹段)', c['file'])); break
     probes = [v for v in _midx_ok().values() if v.get('probe')]
     claim = [c['file'][:-3] for c in load_cards()
              if re.search(r'##\s*判据[^\n]*\n\s*[-*•]?\s*可执行', c['body'])]
     noprobe = [x for x in claim if not _midx_ok().get(x, {}).get('probe')]
+    # 去重（D295）：卡内连 `探针：` 行都没有的，上面已按「判据称可执行但卡内无探针行」
+    # 逐张报过；这里只补报「写了探针行、但探针没在台账里批准」的那部分。
+    # 两处都报，同一批卡会在一次 lint 里出现两遍——179 条里 15 条是重复。
+    _body_of = {c['file'][:-3]: c['body'] for c in cs}
+    noprobe = [x for x in noprobe if re.search(r'^探针[:：]', _body_of.get(x, ''), re.M)]
     if noprobe:
         for x in noprobe:
-            issues.append(('警告:声称"可执行"判据但没有探针(写着能验其实没闸)', x))
+            issues.append(('warn', '警告:写了探针行但探针台账里没批准', x))
     noarch = [c['file'][:-3] for c in load_cards()
               if (field(c['body'], 'state') or 'active') in ('archived', 'dormant') and '## 归档原因' not in c['body']]
     if noarch:
-        issues.append(('警告:已封存但没写归档原因(将来无从判断要不要叫醒)', str(len(noarch)) + ' 张，例：' + '、'.join(noarch[:3])))
+        issues.append(('warn', '警告:已封存但没写归档原因(将来无从判断要不要叫醒)', str(len(noarch)) + ' 张，例：' + '、'.join(noarch[:3])))
     import unicodedata as _ud
     norm = {}
     for c in load_cards():
         norm.setdefault(_ud.normalize('NFC', c['file'][:-3]), []).append(c['file'][:-3])
     dup = {k: v for k, v in norm.items() if len(v) > 1}
     if dup:
-        issues.append(('警告:Unicode 等价重名(肉眼一样、实际两张卡)', str(len(dup)) + ' 组（例 ' + '；'.join('/'.join(v) for v in list(dup.values())[:2]) + '）'))
+        issues.append(('warn', '警告:Unicode 等价重名 ' + str(len(dup)) + ' 组（例 ' + '；'.join('/'.join(v) for v in list(dup.values())[:2]) + '，肉眼一样、实际两张卡）', ''))
     st = sum(1 for v in probes if v['probe'].get('kind') == 'structural')
     if probes and st:
-        issues.append(('警告:结构断言探针(只验存在不验行为)', str(st) + '/' + str(len(probes)) + ' 根'))
-    print('lint 发现 ' + str(len(issues)) + ' 条')
-    agg = {}
-    for k, f in issues: agg.setdefault(k, []).append(f)
-    for k, fs in agg.items():
-        print('  ' + k + '：' + str(len(fs)) + ' 张，例 ' + '、'.join(fs[:3]))
+        issues.append(('warn', '警告:结构断言探针 ' + str(st) + '/' + str(len(probes)) + ' 根（只验存在不验行为）', ''))
+    err = [x for x in issues if x[0] == 'error']
+    warn = [x for x in issues if x[0] == 'warn']
+    print('lint 发现 ' + str(len(issues)) + ' 条（error ' + str(len(err)) + ' / warn ' + str(len(warn)) + '）')
+    for lbl in ('error', 'warn'):
+        agg = {}
+        for lvl, k, f in issues:
+            if lvl == lbl: agg.setdefault(k, []).append(f)
+        tag = 'ERROR' if lbl == 'error' else 'WARN'
+        for k, fs in agg.items():
+            if all(x == '' for x in fs):
+                print('  [' + tag + '] ' + k)
+            else:
+                print('  [' + tag + '] ' + k + '：' + str(len(fs)) + ' 张，例 ' + '、'.join([x for x in fs if x][:3]))
     # 索引与实物一致性
     cs2 = len(cs)
     print('卡片 ' + str(cs2) + ' 张；索引条目 ' + str(len(_midx_ok())) + ' 条')
+    if err:
+        # v6.68：以前 166 条只 print、exit 0，"lint 通过"是假绿。现在结构性缺失一票判红，
+        # 其余（provenance/正文路径/未批准探针/归档无原因/重名/结构断言）只警告不拦。
+        print('结论：不合格（' + str(len(err)) + ' 条 ERROR；判据见 SKILL.md「什么叫一张卡合格」）｜退出码 1。')
+        sys.exit(1)
+    print('结论：合格（0 条 ERROR；' + str(len(warn)) + ' 条 WARN 只作提醒）｜退出码 0。')
 
 
 # ===== 复发与比例（时间锚的可计算部分）=====
@@ -3349,6 +3424,40 @@ def _eval_merge(rows):
                         _evaluated_at=e.get('ts', ''),
                         _by=e.get('by', ''),
                         _self=e.get('self', False)))
+    return out
+
+
+def _eval_tags():
+    """每张卡被评过什么，供 match 行尾显示。只显示、不改分。
+
+    为什么不直接降权：`cmd_use` 自己就提醒过"这次失败可能是场景不同"。
+    评价没有场景维度，按"没帮上"降权会让只在某个场景失败的卡永远沉底。
+    先把评价摆到人眼前，等有了场景标签再谈权重。
+    """
+    tags = {}
+    try:
+        rows = _use_ledger()
+    except Exception:
+        return {}
+    for r in rows:
+        c = r.get('card') or r.get('top')
+        if not c or isinstance(c, list):
+            continue
+        res = r.get('_result') or r.get('result')
+        if res in ('帮上', 'worked'):
+            tags.setdefault(c, [0, 0, 0])[0] += 1
+        elif res in ('没帮上', 'failed'):
+            tags.setdefault(c, [0, 0, 0])[1] += 1
+        elif res in ('不确定', 'partial'):
+            tags.setdefault(c, [0, 0, 0])[2] += 1
+    out = {}
+    for c, (o, b, u) in tags.items():
+        parts = []
+        if b: parts.append('没帮上%d' % b)
+        if o: parts.append('帮上%d' % o)
+        if u: parts.append('不确定%d' % u)
+        if parts:
+            out[c] = '  评:' + '/'.join(parts)
     return out
 
 
@@ -5081,13 +5190,16 @@ def cmd_estate():
     import collections
     cs = load_cards(); idx = _midx_ok()
     by_line = collections.defaultdict(lambda: {'n': 0, 'states': collections.Counter(), 'probes': 0})
+    body_of = {c['file'][:-3]: c['body'] for c in cs}
     for c in cs:
-        line = field(c['body'], 'line') or field(c['body'], 'owner') or '（未标线）'
+        line = _line_of(c['body']) or '（未标线）'
         st = field(c['body'], 'state') or 'active'
         by_line[line]['n'] += 1
         by_line[line]['states'][st] += 1
     for k, v in idx.items():
-        line = v.get('line') or '（未标线）'
+        # 探针也要用同一条线：索引里只有 line 时，回落查卡片本体的 owner，
+        # 否则 31 张老卡的探针会被记到"（未标线）"，分子分母不同源。
+        line = v.get('line') or _line_of(body_of.get(k, '')) or '（未标线）'
         if v.get('probe'): by_line[line]['probes'] += 1
     print('【按项目线】共 ' + str(len(cs)) + ' 张：')
     for line, d in sorted(by_line.items(), key=lambda x: -x[1]['n']):
@@ -5165,33 +5277,51 @@ def _win_days():
 
 
 def _usage_stats():
-    """按卡聚合使用记录：累计/近期/结果/最后时间。近期窗口 30 天；日期非法/未来的一律不计。"""
+    """按卡聚合使用记录：累计/近期/结果/最后时间。近期窗口 30 天；日期非法/未来的一律不计。
+
+    v6.68：结果词表统一。台账里同时有两套写法——`cmd_use` 写 worked/failed/partial，
+    `cmd_eval` 写 帮上/没帮上/不确定。以前这里只认英文，34 条中文评价永远进不了
+    "用成/失败"，activity 的"热但没用"判据（ok=0 且 bad>=2）从未可能触发。
+    现在两套都认，并且评价行（kind=eval）按 ref_id 贴回它评价的那一次使用。
+    """
     import collections, datetime
     tot = collections.Counter(); ok = collections.Counter(); bad = collections.Counter()
     last = {}; pend = 0; junk = 0; badts = 0; dates = collections.defaultdict(set)
     today = datetime.date.today()
     win = _win_days()
     recent = collections.Counter(); cut = (today - datetime.timedelta(days=win)).isoformat()
+    GOOD = ('worked', '帮上')
+    BADW = ('failed', '没帮上')
+    rows = []
     if os.path.exists(USE):
-        for line in open(USE, encoding='utf-8'):
-            try: d = json.loads(line)
-            except Exception: junk += 1; continue
-            ts = str(d.get('ts', ''))
-            try:
-                td = datetime.date.fromisoformat(ts[:10])
-                if td > today: raise ValueError('future')
-            except Exception:
-                badts += 1; continue
-            c = d.get('card') or d.get('top')
-            if d.get('result') == 'pending': pend += 1
-            if not c: continue
-            if d.get('result') == 'pending' and not d.get('card'): continue
-            tot[c] += 1
-            if ts >= cut: recent[c] += 1
-            if ts > last.get(c, ''): last[c] = ts
-            dates[c].add(ts[:10])
-            if d.get('result') == 'worked': ok[c] += 1
-            elif d.get('result') == 'failed': bad[c] += 1
+        with open(USE, encoding='utf-8') as f:
+            for i, line in enumerate(f, 1):
+                try: d = json.loads(line)
+                except Exception: junk += 1; continue
+                d['_ln'] = i
+                rows.append(d)
+    ev = {r['ref_id']: r.get('result') for r in rows
+          if r.get('kind') == 'eval' and r.get('ref_id')}
+    for d in rows:
+        if d.get('kind') == 'eval':
+            continue
+        ts = str(d.get('ts', ''))
+        try:
+            td = datetime.date.fromisoformat(ts[:10])
+            if td > today: raise ValueError('future')
+        except Exception:
+            badts += 1; continue
+        c = d.get('card') or d.get('top')
+        res = ev.get(d.get('_ln')) or d.get('result')
+        if res == 'pending': pend += 1
+        if not c: continue
+        if res == 'pending' and not d.get('card'): continue
+        tot[c] += 1
+        if ts >= cut: recent[c] += 1
+        if ts > last.get(c, ''): last[c] = ts
+        dates[c].add(ts[:10])
+        if res in GOOD: ok[c] += 1
+        elif res in BADW: bad[c] += 1
     return tot, ok, bad, last, pend, recent, junk, badts, dates
 
 
@@ -5620,7 +5750,7 @@ def cmd_scan(path=''):
     if path == '--self-test':
         # 反向自检：造一段"坏代码"，静态门禁必须红；再造一段好的，必须绿。
         # 只验检测器本身有没有瞎，不验被检代码。
-        _d = tempfile.mkdtemp(prefix='exprecall_scan_')
+        _d = tempfile.mkdtemp(prefix='exprecall_scan_')  # dgg-ignore R001  清理在收尾块里调用强制删除函数，门禁不识别该函数名
         try:
             _bad = os.path.join(_d, 'bad.py')
             open(_bad, 'w', encoding='utf-8').write(
@@ -5719,7 +5849,23 @@ CMDS = {'mech': cmd_mech, 'judge': cmd_judge, 'build_index': cmd_build_index, 'h
 def cmd_new(title):
     """落卡入口：生成骨架卡，时间锚/判据/机制解释留待当场填，缺则 lint 会拦。"""
     import datetime
-    if not title: print('用法：new <卡名或一句话标题>'); return
+    # --line 必填（D296）：老卡把线名写在 owner 里，新卡必须有 line，否则 estate
+    # 永远聚不出项目册。缺 line 的卡不是"以后补"，是从出生就进不了任何一条线。
+    m = re.search(r'--line\s+([^\s]+)', title or '')
+    line = m.group(1) if m else ''
+    if m:
+        title = (title[:m.start()] + ' ' + title[m.end():]).strip()
+    if not title:
+        print('用法：new <卡名或一句话标题> --line <项目线>')
+        print('      --line 必填：这张卡归哪条线（如 经验工具线 / ACMG评级技能群 / 防线 / P0x-城市）')
+        print('      不写线名，卡就落不进 estate 的任何一格，事后没人认领。')
+        sys.exit(1)
+    if not line:
+        print('⛔ 拒建：缺 --line。')
+        print('   这张卡属于哪条项目线？补上再建，例如：')
+        print('   new "某现象" --line 经验工具线')
+        print('   （历史遗留卡里用的是 owner 字段，新卡统一用 line；两者都认，见 _line_of。）')
+        sys.exit(1)
     slug = re.sub(r'[\s/:：，,。]+', '-', title.strip())[:40]
     slug = re.sub(r'[^0-9a-zA-Z\u4e00-\u9fa5-]', '', slug)
     slug = slug.strip('-.') or ('card-' + _today().replace('-', ''))
@@ -5729,7 +5875,7 @@ def cmd_new(title):
     if os.path.exists(path): print('已存在同名卡：' + slug + '.md（用 card 查看）'); return
     t = _today()
     body = (
-        '---\nname: ' + slug + '\ncreated_at: ' + t + '\nstate: skeleton\nprovenance: 当场记录\n'
+        '---\nname: ' + slug + '\ncreated_at: ' + t + '\nline: ' + line + '\nstate: skeleton\nprovenance: 当场记录\n'
         'asset_tags: error_type=待标\n'
         'source_event: 无\n'
         '---\n\n'
@@ -5744,7 +5890,10 @@ def cmd_new(title):
     )
     open(path, 'w', encoding='utf-8').write(body)
     print('已建骨架：' + slug + '.md')
-    print('下一步：填机制解释与判据，再跑 build_index；lint 会拦缺段与假可执行。')
+    # v6.68：建卡即入索引。以前要等下一次 build_index，这期间 match 根本看不见它，
+    # "草稿卡不进候选"也就无从谈起（它连候选都还没进）。实测全量重建 293 ms。
+    cmd_build_index()
+    print('下一步：填机制解释与判据；state 仍是 skeleton，match 不会推荐它，填完改 active。')
 
 def _probe_card_count():
     """数"卡里写了 探针: 行的卡"有几张。用来区分两种 0 探针：
@@ -5887,7 +6036,7 @@ def cmd_gate():
                                             EXPRECALL_PARENT_ROOT=os.path.realpath(ROOT), EXPRECALL_THIS_ROOT=os.path.realpath(ROOT),
                                             EXPRECALL_SK=os.path.abspath(__file__), PYTHONIOENCODING='utf-8'))
             else:
-                r = subprocess.run(pr['cmd'], shell=True, capture_output=True, text=True, timeout=30, cwd=ROOT,
+                r = subprocess.run(pr['cmd'], shell=True, capture_output=True, text=True, timeout=30, cwd=ROOT,  # dgg-ignore R003  命令串来自库内探针台账，非外部输入；优先拆成参数列表，拆不出才回退
                                    env=dict(os.environ, EXPRECALL_DEPTH=str(d + 1),
                                             EXPRECALL_PARENT_ROOT=os.path.realpath(ROOT), EXPRECALL_THIS_ROOT=os.path.realpath(ROOT),
                                             EXPRECALL_SK=os.path.abspath(__file__), PYTHONIOENCODING='utf-8'))
@@ -6802,15 +6951,25 @@ def _asset_scan(force=False):
 
     # 与上次扫描比对：内容变了但版本号没变 = 版本号在骗人
     drift = []
+    today_s = time.strftime('%Y-%m-%d')
+    # 首次启用 first_seen 时不追认老资产为"新出现"，否则一上线全库一起变新，
+    # 报警立刻变噪音、然后被人习惯性忽略——那比没有这条检查更糟。
+    prev_has_fs = bool(prev) and any(p.get('first_seen') for p in prev.get('skills', []))
     if not prev:
         for s in skills:
             s['ver_sha'] = s.get('tree_sha') or ''
+            s['first_seen'] = today_s
     if prev:
         idx = {(p['kind'], p['dir']): p for p in prev.get('skills', [])}
         for s in skills:
             old = idx.get((s['kind'], s['dir']))
             if not old:
+                # v6.67：新出现的东西要记下"哪天第一次见"。
+                # 不记就回答不了"这周新长了什么"，也就没法催人认领——
+                # 新技能停在资产册、进不了交接线，正是这个缺口造成的。
+                s['first_seen'] = today_s
                 continue
+            s['first_seen'] = old.get('first_seen') or (today_s if prev_has_fs else '')
             if old.get('version') == s['version'] and old.get('ver_sha'):
                 # 版本没变：看内容有没有偏离"这个版本号登记时的样子"。
                 # 不用"和上次扫描不同"做判据——账只是快照，
@@ -6824,6 +6983,7 @@ def _asset_scan(force=False):
                 s['ver_sha'] = s.get('tree_sha') or ''
         for s in skills:
             s.setdefault('ver_sha', s.get('tree_sha') or '')
+            s.setdefault('first_seen', '')
 
     # 锚的键用「类型/目录名」，不用绝对路径：换机器、换安装路径后仍能对上
     for k in kbs:
@@ -6984,6 +7144,33 @@ def _asset_check():
     if stale:
         warn.append('锚定超过半年未复核 %d 处：%s' % (len(stale), '、'.join(stale)))
 
+    # v6.67：资产 → 项目线的归属。这张表以前根本没有，于是新技能永远停在资产册、
+    # 进不了任何一条交接线——"新东西无人认领"是所有盲区里唯一连发生没发生都看不见的。
+    try:
+        link = _proj_layer().read_assets_link()
+    except Exception:
+        link = {}
+    # 只看自建技能：平台那 84 个是上游装的，不是我方资产，逼着它们挂线只会制造噪音。
+    unassigned = [s for s in data['skills'] if s['kind'] == '自建技能' and s['dir'] not in link]
+
+    def _fresh(day, n=7):
+        try:
+            return (time.time() - time.mktime(time.strptime(day, '%Y-%m-%d'))) / 86400.0 <= n
+        except Exception:
+            return False
+
+    fresh_un = [s for s in unassigned if _fresh(s.get('first_seen'))]
+    if fresh_un:
+        problems.append('7 天内新出现但没挂任何项目线 %d 个：%s'
+                        '（挂法：asset link <目录名> --project P0x）'
+                        % (len(fresh_un), '、'.join(s['dir'] for s in fresh_un)))
+    rest_un = [s for s in unassigned if s not in fresh_un]
+    if rest_un:
+        warn.append('没挂项目线的资产 %d 个：%s%s（不影响使用，但交接线上看不到它们）'
+                    % (len(rest_un),
+                       '、'.join(s['dir'] for s in rest_un[:8]),
+                       '…' if len(rest_un) > 8 else ''))
+
     me = socket.gethostname()
     owner = data.get('host') or '?'
     print('资产体检：技能 %d / 知识库 %d / 已登记锚 %d'
@@ -7004,6 +7191,65 @@ def _asset_check():
         return 0
     if problems:
         return 1
+    return 0
+
+
+def _asset_link(argv):
+    """把资产挂到某条项目线（写库根 资产归属.json）。"""
+    if not argv:
+        print('用法：asset link <技能目录名> --project P06 [--unlink]')
+        return 2
+    name = argv[0]
+    pid = ''
+    for i, a in enumerate(argv):
+        if a == '--project' and i + 1 < len(argv):
+            pid = argv[i + 1]
+    pl = _proj_layer()
+    link = pl.read_assets_link()
+    known = set()
+    for kind, root in _asset_roots():
+        if os.path.isdir(root):
+            known |= set(d for d in os.listdir(root) if os.path.isdir(os.path.join(root, d)))
+    if name not in known:
+        print('技能目录里找不到「%s」。按目录名写，不是 SKILL.md 标题。' % name)
+        print('可挂的清单：asset unassigned')
+        return 2
+    if '--unlink' in argv:
+        if name in link:
+            del link[name]
+            pl.write_assets_link(link)
+            print('已解除：%s（剩 %d 条归属）' % (name, len(link)))
+            return 0
+        print('本来就没挂：%s' % name)
+        return 0
+    if not re.fullmatch(r'P\d{2}', pid or ''):
+        print('--project 要给 P0x 形式的项目编号（如 P06）')
+        return 2
+    if not any(p == pid for p, _, _ in pl._projects()):
+        print('没有 %s 这个项目。先 project new --slug <名字>，或改用已有编号。' % pid)
+        return 2
+    old = link.get(name)
+    link[name] = pid
+    pl.write_assets_link(link)
+    print('已挂：%s → %s%s（共 %d 条归属）'
+          % (name, pid, '（原属 %s）' % old if old and old != pid else '', len(link)))
+    print('再把交接「七、本线载体」补一行，两处对齐。')
+    return 0
+
+
+def _asset_unassigned():
+    data = _asset_rows()
+    try:
+        link = _proj_layer().read_assets_link()
+    except Exception:
+        link = {}
+    un = [s for s in data['skills'] if s['kind'] == '自建技能' and s['dir'] not in link]
+    home = [s for s in data['skills'] if s['kind'] == '自建技能']
+    print('没挂项目线的自建资产 %d 个（自建共 %d，技能总 %d）：'
+          % (len(un), len(home), len(data['skills'])))
+    for s in un:
+        print('  %-42s %-9s 首次见 %s'
+              % (s['dir'], s['version'] or '无版本', s.get('first_seen') or '—'))
     return 0
 
 
@@ -7115,6 +7361,58 @@ def _asset_kb_add(argv):
     return 0
 
 
+def _asset_accept(argv):
+    """确认「内容变了、版本不升」：把基线追认为当前内容，并留痕。
+
+    为什么必须有这个出口：asset check 只认「内容偏离了版本号登记时的样子」，
+    没有出口就只能永久挂红、asset check 永远 exit 1；而随手升个版本号会走
+    _asset_scan 的 else 分支把 ver_sha 直接更新——那等于亲手擦掉「改过没记账」的证据。
+    出口必须是显式的、带理由的、能从台账查回来的，否则它就是万能消音器。
+    """
+    if not argv or argv[0].startswith('--'):
+        print('用法：asset accept <技能目录名> --why "<为什么这次改动不升版>"')
+        return 2
+    target = argv[0]
+    why = ''
+    if '--why' in argv:
+        i = argv.index('--why')
+        if i + 1 < len(argv):
+            why = argv[i + 1].strip()
+    if len(why) < 6:
+        print('⛔ 拒收：--why 必填，且要写清「为什么这次不升版」（至少 6 字）。')
+        print('   写不出理由，说明这次改动还没想清楚——那就先别接受。')
+        return 2
+    data = _asset_rows()
+    row = next((s for s in data.get('skills', []) if s.get('dir') == target), None)
+    if row is None:
+        print('资产册里没有「%s」。先跑 asset scan，或确认目录名写对了。' % target)
+        return 2
+    cur, _extra = _asset_walk()
+    live = next((s for s in cur if s.get('dir') == target), None)
+    if live is None:
+        print('技能目录里找不到「%s」（可能已被卸载）。不追认，先 asset scan。' % target)
+        return 2
+    old_sha = row.get('ver_sha') or ''
+    row['ver_sha'] = live.get('tree_sha') or ''
+    data['drift'] = [d for d in data.get('drift', []) if d.get('dir') != target]
+    _asset_write(os.path.join(_asset_dir(), '资产册.json'),
+                 json.dumps(data, ensure_ascii=False, indent=1))
+    import datetime
+    payload = json.dumps({'ts': datetime.datetime.now().isoformat(timespec='seconds'),
+                          'host': _hst(), 'action': 'asset-accept', 'section': '',
+                          'note': '确认不升版：%s（版本 %s）｜%s' % (target, row.get('version') or '无', why),
+                          'what': 'ver_sha %s → %s' % (old_sha[:8] or '(空)', (row['ver_sha'] or '')[:8])},
+                         ensure_ascii=False) + '\n'
+    _append_locked(_state_hist(), '\n', payload.encode('utf-8'))
+    _hist_md_rebuild()
+    print('已接受：%s（版本 %s）——当前内容记为基线，视同「改过但确认不升版」。'
+          % (target, row.get('version') or '无'))
+    print('  理由：' + why)
+    print('  留痕：状态变更史.jsonl（action=asset-accept，与 log change 同一本账）')
+    print('  复验：asset check —— 这条应从「必须处理」里消失')
+    return 0
+
+
 def cmd_asset(argv):
     act = argv[0] if argv else ''
     if act == 'scan':
@@ -7130,14 +7428,23 @@ def cmd_asset(argv):
         sys.exit(_asset_check())
     if act == 'anchor':
         sys.exit(_asset_anchor(argv[1:]))
+    if act == 'link':
+        sys.exit(_asset_link(argv[1:]))
+    if act == 'accept':
+        sys.exit(_asset_accept(argv[1:]))
+    if act in ('unassigned', 'unlinked'):
+        sys.exit(_asset_unassigned())
     if act == 'kb-add':
         sys.exit(_asset_kb_add(argv[1:]))
     print('资产册命令：')
     print('  asset scan [--force]       扫盘重建资产册，并报"改了内容没升版本"；账来自别的机器时要 --force')
     print('  asset list [--kind X] [--no-version]   列出技能')
     print('  asset search <词>          按名字/用途找资产')
-    print('  asset check                体检（缺版本/漂移/无锚/锚过期），有问题 exit 1')
+    print('  asset check                体检（缺版本/漂移/无锚/锚过期/没挂项目线），有问题 exit 1')
     print('  asset anchor <名> --source <外部来源> [--asof 日期] [--state 当时状态]')
+    print('  asset link <目录名> --project P0x [--unlink]   把资产挂到某条项目线')
+    print('  asset accept <目录名> --why "<理由>"   确认「内容改了但不升版」：基线追认为当前内容并留痕')
+    print('  asset unassigned           列出没挂任何项目线的资产')
     print('  asset kb-add <名> --path <绝对路径>   登记技能目录外的知识库')
     print('')
     print('为什么用 scan 而不是手填：手写的版本记录会跟实物脱节，库里已有教训卡。')
@@ -7305,7 +7612,7 @@ def main():
         print('需要参数：' + c + ' <文本>'); return
     if c == 'event' and not a:
         print('需要参数：event <event_id>'); return
-    if c == 'new' and a: return cmd_new(a)
+    if c == 'new' and a: return cmd_new(' '.join(sys.argv[2:]))
     if c == 'new' and not a: print('用法：new <标题>'); return
     if c == 'pref': return cmd_pref(sys.argv[2:])
     if c == 'approve': return cmd_approve(sys.argv[2:])
