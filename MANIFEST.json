@@ -1,16 +1,16 @@
 {
   "name": "经验与记忆管理工具",
   "name_alias": "记忆与经验管理工具",
-  "version": "v6.68",
+  "version": "v6.69",
   "built_at": "2026-12-04",
   "edition": "empty",
   "shell": true,
   "host": "",
-  "install_rule": "Windows 用 解压.ps1（UTF-8）解压；Linux/macOS 直接 unzip。空库版：库是空骨架，卡 0 / 记忆 0 / 项目 0，不含任何个人数据，也不带 _seed 安装种子。",
+  "install_rule": "Windows 用 解压.ps1（UTF-8）解压；Linux/macOS 直接 unzip。空库版：经验卡 0 / 记忆 0 / 偏好 0 / 项目 0，库是完整空骨架；另带一份开源项目台账（7 仓库 / 11 条发版记录，全部公开信息），不含任何个人记录，也不带 _seed 安装种子。",
   "note": "files 为逐文件哈希（不含 MANIFEST 自身），按实物重算，非继承完整包清单（D144）。空库上跑 deploy_check 必然报「批准表不可用」、gate 必然 exit 2，属正常。开源仓中已移除私有云盘 token 与个人路径：gate_with_pkg.py 的包来源改为环境变量 EXPRECALL_PKG_TOKEN，recall.py 中写死的个人目录改为 %USERPROFILE%\\experience。",
   "counts": {
-    "skill_files": 26,
-    "lib_files": 20,
+    "skill_files": 27,
+    "lib_files": 27,
     "top_files": 7
   },
   "files": {
@@ -19,8 +19,8 @@
       "size": 29
     },
     ".user_skills/experience-recall/SKILL.md": {
-      "sha256_16": "7bc39550e26b39c3",
-      "size": 64405
+      "sha256_16": "2becc84b83a23cd7",
+      "size": 68251
     },
     ".user_skills/experience-recall/core/__init__.py": {
       "sha256_16": "1729c678051c38d0",
@@ -70,13 +70,17 @@
       "sha256_16": "2def37cda83a525e",
       "size": 12936
     },
+    ".user_skills/experience-recall/oss_layer.py": {
+      "sha256_16": "65b7a2b64ae1e2cb",
+      "size": 19978
+    },
     ".user_skills/experience-recall/project_layer.py": {
       "sha256_16": "487fb0a00e367127",
       "size": 28233
     },
     ".user_skills/experience-recall/recall.py": {
-      "sha256_16": "0a7cfaa70236f3be",
-      "size": 380344
+      "sha256_16": "913321694b1f2d46",
+      "size": 382436
     },
     ".user_skills/experience-recall/selftest_env_class.py": {
       "sha256_16": "a12b6dd6acad2f9a",
@@ -127,8 +131,8 @@
       "size": 11358
     },
     "README.md": {
-      "sha256_16": "19c17590fa5f67fe",
-      "size": 7071
+      "sha256_16": "9577023271339801",
+      "size": 7947
     },
     "experience/current-work-state.md": {
       "sha256_16": "acf70ac0beca304f",
@@ -173,6 +177,34 @@
     "experience/在办登记.md": {
       "sha256_16": "3d268c9efba76228",
       "size": 372
+    },
+    "experience/开源项目/ACMG-VCEP-Data.md": {
+      "sha256_16": "b079dce0ddf201dd",
+      "size": 1652
+    },
+    "experience/开源项目/ACMG-Variant-Evaluation.md": {
+      "sha256_16": "f96230b331d02395",
+      "size": 1164
+    },
+    "experience/开源项目/TACT-Three-Axis-Check.md": {
+      "sha256_16": "ed32025ed71b45cb",
+      "size": 1262
+    },
+    "experience/开源项目/ai-consistency-toolbox.md": {
+      "sha256_16": "cdc22d4f6e415ea4",
+      "size": 1235
+    },
+    "experience/开源项目/experience-recall.md": {
+      "sha256_16": "b2b9fb87914218ba",
+      "size": 1802
+    },
+    "experience/开源项目/skill-review-pro.md": {
+      "sha256_16": "0438314fef5867cb",
+      "size": 1192
+    },
+    "experience/开源项目/tdmeng-dsh-workbench.md": {
+      "sha256_16": "15deaf84de6efd3e",
+      "size": 1197
     },
     "experience/探针执行台账.jsonl": {
       "sha256_16": "e3b0c44298fc1c14",

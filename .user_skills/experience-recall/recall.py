@@ -7,6 +7,7 @@
       / log status — 开工第一条：三本账到哪了、下一条该记什么号
       / log（defect | release）--title <标题> [--body <文件|->] — 记一笔，工具发号，并发不撞
       / log（defect | release | change）--text <文件|-> — 原样追加，会查撞号
+      / oss（list | show <仓库> | new … | release <仓库> --version … | check）— 开源项目台账，发版记录只堆叠不改行
       / guard（snap | check | diff <zip> | list | restore --tag）— 动库守卫：覆盖式写入必被查出
 环境变量：EXP_ROOT（经验目录）MEM_DIR（记忆库目录，缺省按技能目录同级自动定位）
 """
@@ -1443,6 +1444,13 @@ def _skill_version_sync(v):
     if os.path.realpath(ROOT) != os.path.realpath(DEFAULT_ROOT):
         print('  （隔离模式：这不是默认库，SKILL.md 不回写）')
         return False
+    # 防御第二道：即便上游算错了号，也不许把说明书往低写。
+    # 投影可以落后（等人对齐），但不能倒退——倒退的说明书会让下一次打包带错版本。
+    cur = _skill_version()
+    if cur and (tuple(v)[0], tuple(v)[1]) < (cur[0], cur[1]):
+        print('  ⚠ 不回写：算出的 %s 低于 SKILL.md 现有的 %s，拒绝把版本线往下拽'
+              % (_vfmt(v), _vfmt(cur)))
+        return False
     p = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'SKILL.md')
     try:
         src = open(p, encoding='utf-8').read()
@@ -1711,7 +1719,7 @@ def cmd_log(args):
     if not body.strip():
         print('⛔ 正文不能空：--body <文件|-> 必填。')
         print('   只写标题会落一条"看起来记过、实际没内容"的块，追溯时等于没记。')
-        print('   要粘一段现成文本：log '<defect|release>' --title <标题> --body -   （然后从标准输入读）')
+        print("   要粘一段现成文本：log '<defect|release>' --title <标题> --body -   （然后从标准输入读）")
         sys.exit(1)
     title = title.replace('\n', ' ').strip()
     import datetime
@@ -1751,6 +1759,18 @@ def cmd_log(args):
                     auto = (max(used)[0], max(used)[1] + 1, 0) if used else (1, 0, 0)
                     # 版本号只有一个真相：流水。SKILL.md 不再是第二个真相，也就不再拿它去比对。
                     # 要跳号就显式 --version（那是"人的意图"，走参数，不走改文件）。
+                    # 但"流水落后于 SKILL.md"不是跳号，是**前几版压根没记账**。
+                    # 实测 2026-12-04：流水停 6.67、说明书已 6.69，自动发号算出 6.68，
+                    # 随后回写把说明书从 6.69 降成 6.68——记一笔账顺手把版本线拽回去。
+                    skv = _skill_version()
+                    if skv and (auto[0], auto[1]) < (skv[0], skv[1]):
+                        print('⛔ 流水落后于说明书：流水最新 %s，SKILL.md 已经 %s。' %
+                              (_vfmt(max(used)) if used else '（空）', _vfmt(skv)))
+                        print('   这不是跳号，是前几版没记账。两条路：')
+                        print('   ① 本次实际发的是哪版，就 --version %s 写明；' % _vfmt(skv))
+                        print('   ② 先把漏记的那几版补记进流水，再让工具自动发号。')
+                        print('   不自动发号，也不回写 SKILL.md——避免把版本线往下拽。')
+                        sys.exit(1)
                     new_v = auto
                 head = '## %s（%s）· %s' % (_vfmt(new_v), date, title)
                 tag = _vfmt(new_v)
@@ -7533,6 +7553,13 @@ def _proj_layer():
     return project_layer
 
 
+def _oss_layer():
+    """开源项目台账按需加载（理由同 _proj_layer：复用 ROOT / 锁 / 原子写，不顶层互相 import）。"""
+    import oss_layer
+    oss_layer.R = sys.modules[__name__]
+    return oss_layer
+
+
 # v6.60 只读模式：给"只该检索、不该记账"的机器用（云主机就是这么一台）。
 # 为什么需要它：缺陷号是"本地最大+1"，没有全局唯一性。云主机本地号池落后，
 # 它发出来的号主库可能已经用掉——2026-11-23 就撞过一次 D247，两条不同内容同号，
@@ -7540,7 +7567,7 @@ def _proj_layer():
 # 所以这台机器不是"不该装"，是"不该写"。读一律放行，写一律拒，并在拒绝时说清去哪写。
 _RO_WRITE_CMDS = {'log', 'new', 'retire', 'restore', 'mark', 'use', 'archive', 'claim',
                   'reap', 'project', 'handover', 'repro', 'watch', 'task', 'state', 'pref',
-                  'approve', 'sync', 'mem', 'asset', 'guard',
+                  'approve', 'sync', 'mem', 'asset', 'guard', 'oss',
                   'recur', 'review', 'export'}   # gate/eval 只跑探针写临时根，不落账，放行
 
 
@@ -7576,6 +7603,8 @@ def _ro_blocks(c, argv):
     if c == 'mem' and sub in ('search', 'get', 'list'):
         return False
     if c == 'asset' and sub in ('list', 'search', 'check'):
+        return False
+    if c == 'oss' and sub in ('list', 'ls', 'show', 'cat', 'check', 'lint', ''):
         return False
     if c == 'task' and '--append' not in argv:
         return False
@@ -7626,6 +7655,7 @@ def main():
     if c == 'eval': return cmd_eval(sys.argv[2:])
     if c == 'project': return _proj_layer().cmd_project(sys.argv[2:])
     if c == 'handover': return _proj_layer().cmd_handover(sys.argv[2:])
+    if c == 'oss': return _oss_layer().cmd_oss(sys.argv[2:])
     if c == 'evidence': return cmd_evidence(sys.argv[2:])
     if c == 'trace': return cmd_trace(sys.argv[2:])
     if c == 'provenance': return cmd_provenance(sys.argv[2:])

@@ -69,7 +69,8 @@ python .user_skills/experience-recall/recall.py asset scan         # 把本机�
     ├── 从头读我.md              库怎么用
     ├── 匹配索引.json            检索索引（build_index 生成）
     ├── memory/                 事件层：index.json + 按月 jsonl
-    └── projects/               项目层：空索引
+    ├── projects/               项目层：空索引
+    └── 开源项目/               开源台账：一个仓库一份 md，发版记录八列只堆叠
 ```
 
 程序靠"自己在哪"推算仓库在哪。**把两个文件夹摆平了（各自放到不相干的地方），程序不报错，但会跑去别处找库**——这是唯一需要小心的地方。
@@ -100,7 +101,8 @@ python .user_skills/experience-recall/recall.py asset scan         # 把本机�
 
 ## 关于这份仓库
 
-- **版本**：v6.68，空库版（经验卡 0 / 记忆 0 / 偏好 0 / 项目 0），库是完整空骨架，不含任何个人记录
+- **版本**：v6.69，空库版（经验卡 0 / 记忆 0 / 偏好 0 / 项目 0），库是完整空骨架，不含任何个人记录
+- **自带一份开源台账**：`experience/开源项目/` 下 7 个仓库、11 条发版记录，全部是公开仓库地址与版本，可直接 `oss list` 看
 - **依赖**：Python 3，无第三方包
 - **平台**：Windows / macOS / Linux 均可（Windows 上的中文文件名请用 `解压.ps1`）
 - **许可**：Apache License 2.0，见 `LICENSE`
@@ -110,6 +112,12 @@ python .user_skills/experience-recall/recall.py asset scan         # 把本机�
 ---
 
 ## 版本变更（节选）
+
+**v6.69** — 新增「开源项目台账」层（`oss` 五命令：`list` / `show` / `new` / `release` / `check`）：
+- 库根 `开源项目/<仓库名>.md` 一个仓库一份，md 是唯一真相，不生成第二份索引。
+- 发版记录固定八列：版本 / 时间 / 更新内容 / 内部版 / 提交 / 包哈希 / 验证 / 性质，**只追加不改行**；同版本号重复退出码 4，重发加 `-r2`。
+- 补记历史用 `--backfill`：把那一行插回它该在的日期位置，否则"末行＝最新版"立刻变假。
+- `oss check` 与 `lint` 同口径：有 ERROR 就退出码 1。
 
 **v6.68** — 三处判定口径收紧：
 - `lint` 分两级：ERROR（缺段、判据不合格、称可执行却没探针行）一票判红并 `exit 1`；WARN（缺 provenance、正文含路径或版本、探针未批准等）只列不拦。以前全是一条条 print 后 `exit 0`，"lint 通过"是假绿。
