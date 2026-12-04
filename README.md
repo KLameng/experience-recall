@@ -55,11 +55,21 @@ python .user_skills/experience-recall/recall.py asset scan         # 把本机�
 ├── 自检.cmd / 自检.sh          装完跑一次
 ├── 解压.ps1                    Windows 专用解压（避免中文名乱码）
 ├── .user_skills/
-│   └── experience-recall/      程序位：说明书 + recall.py + core/（记忆程序）
-└── experience/                 仓库位：经验卡、三本账、记忆
-    ├── memory/                 
-    ├── 模板_经验卡.md
-    └── 从头读我.md
+│   └── experience-recall/      程序位：SKILL.md + recall.py + core/ + 回归件
+└── experience/                 仓库位（空骨架，20 个文件）
+    ├── current-work-state.md    状态层（覆盖写：在办 / 口径 / 下一步）
+    ├── 在办登记.md              分任务线的在办表
+    ├── 缺陷台账_20261112.md     账①：一条一块，自动发 D 号
+    ├── 发版流水_202611.md       账②：一版一块
+    ├── 状态变更史.jsonl         账③：谁在哪节写了什么
+    ├── 时效台账.md              判据到期表（build_index 生成）
+    ├── 裁决台账.md / 注销卡.md   人工裁决与退役留档
+    ├── 个人偏好与点评.md         人物层（偏好 + 点评，自己往里写）
+    ├── 模板_经验卡.md / 模板_复现步骤.md
+    ├── 从头读我.md              库怎么用
+    ├── 匹配索引.json            检索索引（build_index 生成）
+    ├── memory/                 事件层：index.json + 按月 jsonl
+    └── projects/               项目层：空索引
 ```
 
 程序靠"自己在哪"推算仓库在哪。**把两个文件夹摆平了（各自放到不相干的地方），程序不报错，但会跑去别处找库**——这是唯一需要小心的地方。
@@ -90,7 +100,7 @@ python .user_skills/experience-recall/recall.py asset scan         # 把本机�
 
 ## 关于这份仓库
 
-- **版本**：v6.68，空库版（经验卡 0 / 记忆 0 / 项目 0），不含任何个人数据
+- **版本**：v6.68，空库版（经验卡 0 / 记忆 0 / 偏好 0 / 项目 0），库是完整空骨架，不含任何个人记录
 - **依赖**：Python 3，无第三方包
 - **平台**：Windows / macOS / Linux 均可（Windows 上的中文文件名请用 `解压.ps1`）
 - **许可**：Apache License 2.0，见 `LICENSE`

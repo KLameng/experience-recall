@@ -10,7 +10,7 @@
   "note": "files 为逐文件哈希（不含 MANIFEST 自身），按实物重算，非继承完整包清单（D144）。空库上跑 deploy_check 必然报「批准表不可用」、gate 必然 exit 2，属正常。开源仓中已移除私有云盘 token 与个人路径：gate_with_pkg.py 的包来源改为环境变量 EXPRECALL_PKG_TOKEN，recall.py 中写死的个人目录改为 %USERPROFILE%\\experience。",
   "counts": {
     "skill_files": 26,
-    "lib_files": 14,
+    "lib_files": 20,
     "top_files": 7
   },
   "files": {
@@ -18,37 +18,49 @@
       "sha256_16": "60c9bdd905fcf45a",
       "size": 29
     },
-    "LICENSE": {
-      "sha256_16": "cfc7749b96f63bd3",
-      "size": 11358
-    },
-    "README.md": {
-      "sha256_16": "57de5858156530ef",
-      "size": 6176
-    },
-    "看这里.txt": {
-      "sha256_16": "6c02fdd0aafe62a7",
-      "size": 3763
-    },
-    "自检.cmd": {
-      "sha256_16": "c5d40a0ff55f9c1d",
-      "size": 339
-    },
-    "自检.sh": {
-      "sha256_16": "56d79777aa7d1956",
-      "size": 90
-    },
-    "解压.ps1": {
-      "sha256_16": "f5efb610d696a47a",
-      "size": 993
-    },
     ".user_skills/experience-recall/SKILL.md": {
       "sha256_16": "7bc39550e26b39c3",
       "size": 64405
     },
+    ".user_skills/experience-recall/core/__init__.py": {
+      "sha256_16": "1729c678051c38d0",
+      "size": 701
+    },
+    ".user_skills/experience-recall/core/__main__.py": {
+      "sha256_16": "d959b79f8f4f701f",
+      "size": 12880
+    },
+    ".user_skills/experience-recall/core/index.py": {
+      "sha256_16": "ccb236424bb3d93a",
+      "size": 6397
+    },
+    ".user_skills/experience-recall/core/ingest.py": {
+      "sha256_16": "5b77e46e5db03af5",
+      "size": 15960
+    },
+    ".user_skills/experience-recall/core/recall.py": {
+      "sha256_16": "947bce3fdafd916b",
+      "size": 7834
+    },
+    ".user_skills/experience-recall/core/schema.py": {
+      "sha256_16": "59e23c5cd798b9c1",
+      "size": 5900
+    },
+    ".user_skills/experience-recall/core/store.py": {
+      "sha256_16": "32bd044ea386f76e",
+      "size": 6601
+    },
     ".user_skills/experience-recall/deploy_check.py": {
       "sha256_16": "7b0387f864fa039c",
       "size": 16768
+    },
+    ".user_skills/experience-recall/eval/检索评测集_v1.json": {
+      "sha256_16": "4ea415162e3c0e70",
+      "size": 3863
+    },
+    ".user_skills/experience-recall/eval/评测检索.py": {
+      "sha256_16": "8696ba99e5f00c34",
+      "size": 4055
     },
     ".user_skills/experience-recall/gate_with_pkg.py": {
       "sha256_16": "d76e0f188374178b",
@@ -110,49 +122,41 @@
       "sha256_16": "f5f4859d537a210b",
       "size": 1010
     },
-    ".user_skills/experience-recall/core/__init__.py": {
-      "sha256_16": "1729c678051c38d0",
-      "size": 701
+    "LICENSE": {
+      "sha256_16": "cfc7749b96f63bd3",
+      "size": 11358
     },
-    ".user_skills/experience-recall/core/__main__.py": {
-      "sha256_16": "d959b79f8f4f701f",
-      "size": 12880
-    },
-    ".user_skills/experience-recall/core/index.py": {
-      "sha256_16": "ccb236424bb3d93a",
-      "size": 6397
-    },
-    ".user_skills/experience-recall/core/ingest.py": {
-      "sha256_16": "5b77e46e5db03af5",
-      "size": 15960
-    },
-    ".user_skills/experience-recall/core/recall.py": {
-      "sha256_16": "947bce3fdafd916b",
-      "size": 7834
-    },
-    ".user_skills/experience-recall/core/schema.py": {
-      "sha256_16": "59e23c5cd798b9c1",
-      "size": 5900
-    },
-    ".user_skills/experience-recall/core/store.py": {
-      "sha256_16": "32bd044ea386f76e",
-      "size": 6601
-    },
-    ".user_skills/experience-recall/eval/检索评测集_v1.json": {
-      "sha256_16": "4ea415162e3c0e70",
-      "size": 3863
-    },
-    ".user_skills/experience-recall/eval/评测检索.py": {
-      "sha256_16": "8696ba99e5f00c34",
-      "size": 4055
+    "README.md": {
+      "sha256_16": "19c17590fa5f67fe",
+      "size": 7071
     },
     "experience/current-work-state.md": {
-      "sha256_16": "06af942f3ffcb843",
-      "size": 587
+      "sha256_16": "acf70ac0beca304f",
+      "size": 432
+    },
+    "experience/memory/index.json": {
+      "sha256_16": "44136fa355b3678a",
+      "size": 2
+    },
+    "experience/memory/memory_202612.jsonl": {
+      "sha256_16": "e3b0c44298fc1c14",
+      "size": 0
+    },
+    "experience/memory/preferences.jsonl": {
+      "sha256_16": "e3b0c44298fc1c14",
+      "size": 0
+    },
+    "experience/projects/index_projects.json": {
+      "sha256_16": "7d3af0cbe6c2131c",
+      "size": 16
+    },
+    "experience/个人偏好与点评.md": {
+      "sha256_16": "886fd4437ab045f5",
+      "size": 721
     },
     "experience/从头读我.md": {
-      "sha256_16": "3f60ae000e2ae9cc",
-      "size": 1749
+      "sha256_16": "8e7acee9c6174871",
+      "size": 5165
     },
     "experience/使用台账.jsonl": {
       "sha256_16": "e3b0c44298fc1c14",
@@ -163,8 +167,12 @@
       "size": 2
     },
     "experience/发版流水_202611.md": {
-      "sha256_16": "f9aa387ab317fd09",
-      "size": 113
+      "sha256_16": "7e13d695b136a694",
+      "size": 230
+    },
+    "experience/在办登记.md": {
+      "sha256_16": "3d268c9efba76228",
+      "size": 372
     },
     "experience/探针执行台账.jsonl": {
       "sha256_16": "e3b0c44298fc1c14",
@@ -174,33 +182,49 @@
       "sha256_16": "44136fa355b3678a",
       "size": 2
     },
+    "experience/时效台账.md": {
+      "sha256_16": "4cd74543be155c3e",
+      "size": 85
+    },
+    "experience/模板_复现步骤.md": {
+      "sha256_16": "0093a0f688f98bbe",
+      "size": 1579
+    },
     "experience/模板_经验卡.md": {
-      "sha256_16": "7c625d3bc833c15c",
-      "size": 881
+      "sha256_16": "5a8f631758c84c5f",
+      "size": 1785
+    },
+    "experience/注销卡.md": {
+      "sha256_16": "2bb71edc97866e4b",
+      "size": 202
     },
     "experience/状态变更史.jsonl": {
       "sha256_16": "e3b0c44298fc1c14",
       "size": 0
     },
     "experience/缺陷台账_20261112.md": {
-      "sha256_16": "1cec80a1c835c811",
-      "size": 277
+      "sha256_16": "15ec7ff3ec21713c",
+      "size": 410
     },
-    "experience/memory/index.json": {
-      "sha256_16": "216acd573e91090d",
-      "size": 37
+    "experience/裁决台账.md": {
+      "sha256_16": "f404075f62cb0ccc",
+      "size": 1035
     },
-    "experience/memory/memory_202611.jsonl": {
-      "sha256_16": "e3b0c44298fc1c14",
-      "size": 0
+    "看这里.txt": {
+      "sha256_16": "6c02fdd0aafe62a7",
+      "size": 3763
     },
-    "experience/memory/preferences.jsonl": {
-      "sha256_16": "e3b0c44298fc1c14",
-      "size": 0
+    "自检.cmd": {
+      "sha256_16": "c5d40a0ff55f9c1d",
+      "size": 339
     },
-    "experience/projects/index_projects.json": {
-      "sha256_16": "bfffedab549c761e",
-      "size": 58
+    "自检.sh": {
+      "sha256_16": "56d79777aa7d1956",
+      "size": 90
+    },
+    "解压.ps1": {
+      "sha256_16": "f5efb610d696a47a",
+      "size": 993
     }
   }
 }
